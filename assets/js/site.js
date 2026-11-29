@@ -32,15 +32,22 @@
     });
   }
   var ticking = false;
+  var litBoxes = Array.prototype.slice.call(document.querySelectorAll('[data-lit]'));
   function update() {
     ticking = false;
     var vh = window.innerHeight, start = vh * 0.9, end = vh * 0.45;
-    for (var i = 0; i < lit.length; i++) {
-      var w = lit[i];
-      if (!w.offsetParent) continue; // the other language, hidden
-      var t = (start - w.getBoundingClientRect().top) / (start - end);
+    // Nothing to do while the lit text is well off screen.
+    var near = litBoxes.some(function (b) { var r = b.getBoundingClientRect(); return r.bottom > -vh * 0.5 && r.top < vh * 1.5; });
+    if (!near) return;
+    // Read every word's position first, then write: reading after each write made the browser
+    // lay the page out once per word on every scroll frame, which stuttered on phones.
+    var tops = [];
+    for (var i = 0; i < lit.length; i++) tops.push(lit[i].offsetParent ? lit[i].getBoundingClientRect().top : null);
+    for (var k = 0; k < lit.length; k++) {
+      if (tops[k] === null) continue; // the other language, hidden
+      var t = (start - tops[k]) / (start - end);
       var o = (0.2 + 0.8 * Math.max(0, Math.min(1, t))).toFixed(2);
-      if (w.style.opacity !== o) w.style.opacity = o;
+      if (lit[k].style.opacity !== o) lit[k].style.opacity = o;
     }
   }
   function schedule() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }

@@ -320,8 +320,12 @@
     var tx = b.left - o.left - W / 2 + k * W / 2, ty = b.top - o.top - H / 2 + k * H / 2;
     note.el.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) scale(' + k.toFixed(4) + ')';
     void note.el.offsetWidth;
-    note.el.style.transition = '';
+    // A steady glide from A to B: eases in and out evenly, instead of the board's quick-start
+    // curve, which made the card lunge and then drift into place.
+    note.el.style.transition = 'transform .5s cubic-bezier(.45,0,.25,1), box-shadow .3s ease';
     note.el.style.transform = target;
+    clearTimeout(note.flipDone);
+    note.flipDone = setTimeout(function () { note.el.style.transition = ''; }, 520);
   }
   function zoom(note) {
     if (zoomed) unzoom();

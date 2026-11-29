@@ -51,10 +51,22 @@
       img.alt = '';
       img.decoding = 'async';
       img.src = p.images[0].image;
+      // Two copies of the picture: the lower one keeps a fixed blur, the upper one is sharp and
+      // fades in to bring the card into focus. Fading is cheap for a phone; changing a blur
+      // value while scrolling was not (it made the cards stutter).
+      img.className = 'hcard-soft';
+      var sharp = new Image();
+      sharp.alt = '';
+      sharp.decoding = 'async';
+      sharp.className = 'hcard-sharp';
+      sharp.src = img.src;
+      var pic = document.createElement('span');
+      pic.className = 'hcard-pic';
+      pic.append(img, sharp);
       var cap = document.createElement('span');
       cap.className = 'hcard-cap';
       cap.textContent = p.address;
-      a.appendChild(img);
+      a.appendChild(pic);
       a.appendChild(cap);
       layer.appendChild(a);
       var card = { el: a, img: img, i: i, ratio: 4 / 3 };
@@ -102,6 +114,7 @@
       c.blur = narrow ? 4 : s.z * 1.6; // phones: the same blur for every card
       c.el.style.setProperty('--blur', c.blur.toFixed(2) + 'px');
       c.el.style.setProperty('--o', narrow && behind ? '.55' : '1');
+      c.el.style.setProperty('--f', '0');
       c.el.style.setProperty('--grey', (s.z * 0.55).toFixed(2));
       c.el.style.setProperty('--delay', (c.i * 90) + 'ms');
     });
@@ -123,18 +136,30 @@
 
   // Phones: a card comes into focus as the finger gets near it, and blurs again after the
   // finger lifts.
-  var touch = null, release = 0;
+  // At most once per frame: measure every card first, then write, so the browser lays the page
+  // out once instead of once per card.
+  var touch = null, release = 0, focusQueued = false;
+  function focusSoon() {
+    if (focusQueued) return;
+    focusQueued = true;
+    requestAnimationFrame(function () { focusQueued = false; focus(); });
+  }
   function focus() {
-    cards.forEach(function (c) {
-      if (!c.narrow || c.el.style.display === 'none') return;
+    var shown = cards.filter(function (c) { return c.narrow && c.el.style.display !== 'none'; });
+    var rects = touch ? shown.map(function (c) { return c.el.getBoundingClientRect(); }) : [];
+    shown.forEach(function (c, k) {
       var f = 0;
       if (touch) {
-        var r = c.el.getBoundingClientRect();
+        var r = rects[k];
         var d = Math.hypot(touch.x - (r.left + r.width / 2), touch.y - (r.top + r.height / 2));
         var inner = Math.max(r.width, r.height) / 2, outer = inner + 110;
         f = Math.max(0, Math.min(1, (outer - d) / (outer - inner)));
       }
-      c.el.style.setProperty('--blur', (c.blur * (1 - f)).toFixed(2) + 'px');
+      // Round so tiny finger movements don't restyle the cards on every frame.
+      f = Math.round(f * 10) / 10;
+      if (c.f === f) return;
+      c.f = f;
+      c.el.style.setProperty('--f', String(f));
       c.el.style.setProperty('--o', (c.behind ? 0.55 + 0.45 * f : 1).toFixed(2));
     });
   }
@@ -143,15 +168,15 @@
     if (!t) return;
     clearTimeout(release);
     touch = { x: t.clientX, y: t.clientY };
-    focus();
+    focusSoon();
   }
   window.addEventListener('touchstart', onTouch, { passive: true });
   window.addEventListener('touchmove', onTouch, { passive: true });
   window.addEventListener('touchend', function () {
     clearTimeout(release);
-    release = setTimeout(function () { touch = null; focus(); }, 700);
+    release = setTimeout(function () { touch = null; focusSoon(); }, 700);
   }, { passive: true });
-  window.addEventListener('scroll', function () { if (touch) focus(); }, { passive: true });
+  window.addEventListener('scroll', function () { if (touch) focusSoon(); }, { passive: true });
 
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', layout);
