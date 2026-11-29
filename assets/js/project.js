@@ -304,29 +304,42 @@
   // Clicking a card grows that card itself to fill the space between the nav and the project
   // text; clicking it again (or anywhere else, or Esc) puts it back.
   var zoomed = null;
+  // Move a card to a new size and place by animating transform only (FLIP): the new width is
+  // applied at once, the card starts scaled so it looks exactly as it did, then glides into place.
+  // (Animating width made phones re-layout and re-draw the image and caption on every frame,
+  // which is what made opening a card stutter.)
+  function flip(note, setSize) {
+    var b = note.el.getBoundingClientRect(), o = board.getBoundingClientRect();
+    note.el.style.transition = 'none';
+    setSize();
+    note.el.style.transition = 'none';
+    look(note); // final transform and filter, applied without animation
+    var target = note.el.style.transform;
+    var W = note.el.offsetWidth, H = note.el.offsetHeight, k = b.width / W;
+    // Cards scale around their centre, so place the centre where the old card's centre was.
+    var tx = b.left - o.left - W / 2 + k * W / 2, ty = b.top - o.top - H / 2 + k * H / 2;
+    note.el.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) scale(' + k.toFixed(4) + ')';
+    void note.el.offsetWidth;
+    note.el.style.transition = '';
+    note.el.style.transform = target;
+  }
   function zoom(note) {
     if (zoomed) unzoom();
     zoomed = note;
     board.classList.add('zooming');
     note.el.classList.add('zoomed');
     var room = { w: board.clientWidth - 48, h: infoTop() - topInset() - 16 };
-    // Measure the enlarged size with animation off, then animate from the card's size to it.
-    var from = note.el.style.width;
-    note.el.style.transition = 'none';
-    function measure(width) {
-      note.el.style.width = width + 'px';
-      note.el.style.setProperty('--frame', (width * 0.03).toFixed(1) + 'px');
-      return note.el.offsetHeight;
-    }
-    var width = Math.min(room.w, room.h * note.width / note.height);
-    var height = measure(width);
-    if (height > room.h) { width *= room.h / height; height = measure(width); }
-    note.el.style.width = from;
-    void note.el.offsetHeight;
-    note.el.style.transition = '';
-    note.el.style.width = width + 'px';
-    note.zoom = { x: (board.clientWidth - width) / 2, y: topInset() + 8 + (room.h - height) / 2 };
-    look(note);
+    flip(note, function () {
+      function measure(width) {
+        note.el.style.width = width + 'px';
+        note.el.style.setProperty('--frame', (width * 0.03).toFixed(1) + 'px');
+        return note.el.offsetHeight;
+      }
+      var width = Math.min(room.w, room.h * note.width / note.height);
+      var height = measure(width);
+      if (height > room.h) { width *= room.h / height; height = measure(width); }
+      note.zoom = { x: (board.clientWidth - width) / 2, y: topInset() + 8 + (room.h - height) / 2 };
+    });
   }
   function unzoom() {
     var note = zoomed;
@@ -334,8 +347,7 @@
     zoomed = null;
     board.classList.remove('zooming');
     note.el.classList.remove('zoomed');
-    size(note);
-    look(note);
+    flip(note, function () { size(note); });
   }
   document.addEventListener('click', function (e) { if (zoomed && !zoomed.el.contains(e.target)) unzoom(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') unzoom(); });
